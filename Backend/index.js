@@ -42,7 +42,7 @@ app.use(cookieParser());
 
 // --- Serve Static Files ---
 // Make files in public/uploads accessible via URL (e.g., http://localhost:4001/uploads/filename.jpg)
-app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
+/*app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));*/
 // -------------------------
 
 // --- Routes ---

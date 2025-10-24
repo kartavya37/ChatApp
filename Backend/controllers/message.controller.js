@@ -1,23 +1,44 @@
 // Backend/controllers/message.controller.js
+import cloudinary from '../config/cloudinary.config.js'; // Import configured Cloudinary instance
 import { getReceiverSocketId, io } from "../socket/socket.js";
 import Conversation from "../models/conversation.model.js";
 import Message from "../models/message.model.js";
+import multer from 'multer'; // Import multer to check for errors
+
+// Helper function to upload buffer to Cloudinary
+const uploadToCloudinary = (fileBuffer, options = {}) => {
+     return new Promise((resolve, reject) => {
+         // Determine resource type based on MIME type (simple example)
+         let resource_type = 'auto'; // Let Cloudinary detect
+         if (fileBuffer.mimetype?.startsWith('image/')) {
+             resource_type = 'image';
+         } else if (fileBuffer.mimetype?.startsWith('video/')) {
+             resource_type = 'video';
+         } // Add more types if needed
+
+         cloudinary.uploader.upload_stream(
+             { ...options, resource_type }, // Include resource_type
+             (error, result) => {
+                 if (error) {
+                     return reject(error);
+                 }
+                 resolve(result);
+             }
+         ).end(fileBuffer.buffer); // Pass the buffer from memoryStorage
+     });
+};
+
 
 export const sendMessage = async (req, res) => {
   try {
-    // Message text might come from req.body
     const { message } = req.body;
     const { id: receiverId } = req.params;
     const senderId = req.user._id;
+    const file = req.file; // File comes from multer memoryStorage
 
-    // File details come from req.file (thanks to multer)
-    const file = req.file;
-
-    // --- VALIDATION: Ensure at least a message or a file is sent ---
     if (!message && !file) {
       return res.status(400).json({ error: "Cannot send an empty message" });
     }
-    // ----------------------------------------------------------------
 
     let conversation = await Conversation.findOne({
       members: { $all: [senderId, receiverId] },
@@ -29,23 +50,29 @@ export const sendMessage = async (req, res) => {
       });
     }
 
-    // --- Prepare message data ---
     const messageData = {
       senderId,
       receiverId,
-      message: message || "", // Include message text if present
+      message: message || "",
     };
 
+    // --- Upload file to Cloudinary if it exists ---
     if (file) {
-      // Construct the URL to access the file
-      // IMPORTANT: Adjust the base URL according to your setup (dev/prod)
-      // For local dev, assuming '/uploads' is served statically
-      const baseUrl = process.env.BACKEND_BASE_URL || `http://localhost:${process.env.PORT || 4001}`;
-      messageData.fileUrl = `${baseUrl}/uploads/${file.filename}`;
-      messageData.fileType = file.mimetype;
-      messageData.originalName = file.originalname;
+      try {
+        const uploadResult = await uploadToCloudinary(file, {
+             folder: 'chatapp_uploads', // Optional: Store in a specific folder
+             // You can add transformations here if needed (e.g., resizing images)
+         });
+        console.log("Cloudinary Upload Result:", uploadResult); // Log result for debugging
+        messageData.fileUrl = uploadResult.secure_url; // Use the secure URL from Cloudinary
+        messageData.fileType = file.mimetype; // Store the original MIME type
+        messageData.originalName = file.originalname;
+      } catch (uploadError) {
+        console.error("Cloudinary Upload Error:", uploadError);
+        return res.status(500).json({ error: "Failed to upload file to cloud" });
+      }
     }
-    // -------------------------
+    // ---------------------------------------------
 
     const newMessage = new Message(messageData);
 
@@ -55,7 +82,7 @@ export const sendMessage = async (req, res) => {
 
     await Promise.all([conversation.save(), newMessage.save()]);
 
-    // --- Socket.io logic (remains the same) ---
+    // Socket.io logic (remains the same)
     const receiverSocketId = getReceiverSocketId(receiverId);
     if (receiverSocketId) {
       io.to(receiverSocketId).emit("newMessage", newMessage);
@@ -63,8 +90,8 @@ export const sendMessage = async (req, res) => {
 
     res.status(201).json(newMessage);
   } catch (error) {
-    console.log("Error in sendMessage controller: ", error.message);
-    // Handle specific multer errors if needed
+    console.log("Error in sendMessage controller: ", error);
+     // Handle specific multer errors (like file size limit)
     if (error instanceof multer.MulterError) {
          return res.status(400).json({ error: error.message });
     } else if (error) {
@@ -77,7 +104,8 @@ export const sendMessage = async (req, res) => {
 
 // getMessage controller remains the same
 export const getMessage = async (req, res) => {
-     try {
+  // ... (Keep the existing getMessage code) ...
+  try {
          const { id: chatUser } = req.params;
          const senderId = req.user._id; // current logged in user
 
@@ -95,4 +123,4 @@ export const getMessage = async (req, res) => {
          console.log("Error in getMessage controller: ", error.message);
          res.status(500).json({ error: "Internal server error" });
      }
- };
+};
