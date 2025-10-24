@@ -14,16 +14,15 @@ function Right() {
   }, [setSelectedConversation]);
   return (
     <div className="w-full bg-slate-900 text-gray-300">
-      <div>
+      {/* make this a column so chat header, messages list and input stack vertically */}
+      <div className="flex flex-col h-[92vh]">
         {!selectedConversation ? (
           <NoChatSelected />
         ) : (
           <>
             <Chatuser />
-            <div
-              className=" flex-1 overflow-y-auto"
-              style={{ maxHeight: "calc(92vh - 8vh)" }}
-            >
+            {/* messages area should grow and be scrollable */}
+            <div className="flex-1 overflow-y-auto">
               <Messages />
             </div>
             <Typesend />
