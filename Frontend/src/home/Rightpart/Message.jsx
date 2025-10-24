@@ -1,5 +1,6 @@
 // Frontend/src/home/Rightpart/Message.jsx
-import React from "react";
+import React, { useState } from "react";
+import fallbackImage from "../../assets/image-not-found.svg";
 
 function Message({ message }) {
   if (!message || !message.senderId) {
@@ -20,31 +21,68 @@ function Message({ message }) {
     : "";
 
   // --- Function to render file (handles images and other types) ---
+  const getFileUrl = (url) => {
+    if (!url) return null;
+    // If it's already a Cloudinary URL or an absolute URL, use it as is
+    if (url.startsWith('http')) return url;
+    // If it's a local path, prefix with backend URL
+    return `${import.meta.env.VITE_BACKEND_URL}${url}`;
+  };
+
+  const [imageError, setImageError] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
   const renderFile = () => {
     if (!message.fileUrl) return null;
 
     // Image rendering
     if (message.fileType?.startsWith('image/')) {
+      const imageUrl = getFileUrl(message.fileUrl);
+      
       return (
-        <img
-          src={message.fileUrl}
-          alt={message.originalName || 'uploaded image'}
-          className="max-w-xs max-h-60 rounded-md my-1 cursor-pointer object-contain"
-          onClick={() => window.open(message.fileUrl, '_blank')}
-        />
+        <div className="relative group">
+          {isLoading && (
+            <div className="absolute inset-0 bg-gray-700 animate-pulse rounded-md" />
+          )}
+          <img
+            src={imageError ? fallbackImage : imageUrl}
+            alt={message.originalName || 'uploaded image'}
+            className={`max-w-xs max-h-60 rounded-md my-1 cursor-pointer object-contain transition-opacity duration-300 ${
+              imageError ? 'bg-gray-800 p-2' : ''
+            } ${isLoading ? 'opacity-0' : 'opacity-100'}`}
+            onError={() => {
+              console.log('Image failed to load:', imageUrl);
+              setImageError(true);
+              setIsLoading(false);
+            }}
+            onLoad={() => {
+              setIsLoading(false);
+            }}
+            onClick={() => !imageError && window.open(imageUrl, '_blank')}
+          />
+          {imageError && (
+            <div className="text-xs text-gray-400 mt-1">
+              Image not available
+            </div>
+          )}
+        </div>
       );
     }
 
     // Link for other file types (like PDFs)
+    const fileUrl = getFileUrl(message.fileUrl);
     return (
-      <a
-        href={message.fileUrl}
-        target="_blank"
-        rel="noopener noreferrer" // Good practice for security/performance
-        className={`text-blue-300 hover:text-blue-200 underline my-1 block ${itsMe ? 'text-right' : 'text-left'}`}
-      >
-        📄 {message.originalName || 'Download file'} {/* Added file icon */}
-      </a>
+      <div className={`flex ${itsMe ? 'justify-end' : 'justify-start'}`}>
+        <a
+          href={fileUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-blue-300 hover:text-blue-200 underline my-1 flex items-center gap-2 bg-gray-700 px-3 py-2 rounded-md"
+        >
+          <span className="text-xl">📄</span>
+          <span>{message.originalName || 'Download file'}</span>
+        </a>
+      </div>
     );
   };
   // -----------------------------------------------------------------

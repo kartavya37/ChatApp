@@ -12,6 +12,8 @@ export const useSocketContext = () => {
 export const SocketProvider = ({ children }) => {
   const [socket, setSocket] = useState(null);
   const [onlineUsers, setOnlineUsers] = useState([]);
+  const [incomingCall, setIncomingCall] = useState(null);
+  const [activeCall, setActiveCall] = useState(null);
   const [authUser] = useAuth();
 
   // Get the backend URL from environment variables
@@ -29,11 +31,33 @@ export const SocketProvider = ({ children }) => {
 
       setSocket(socket);
 
+      // Online users
       socket.on("getOnlineUsers", (users) => {
         setOnlineUsers(users);
       });
 
-      return () => socket.close();
+      // Incoming call
+      socket.on("incomingCall", ({ roomId, callerId, callerName }) => {
+        setIncomingCall({ roomId, callerId, callerName });
+      });
+
+      // Call accepted
+      socket.on("callAccepted", ({ roomId }) => {
+        setActiveCall({ roomId });
+      });
+
+      // Call ended
+      socket.on("callEnded", () => {
+        setIncomingCall(null);
+        setActiveCall(null);
+      });
+
+      return () => {
+        socket.off("incomingCall");
+        socket.off("callAccepted");
+        socket.off("callEnded");
+        socket.close();
+      };
     } else {
       if (socket) {
         socket.close();
@@ -44,8 +68,47 @@ export const SocketProvider = ({ children }) => {
   }, [authUser, BACKEND_URL]);
 
   return (
-    <socketContext.Provider value={{ socket, onlineUsers }}>
+    <socketContext.Provider value={{ 
+      socket, 
+      onlineUsers, 
+      incomingCall,
+      setIncomingCall,
+      activeCall,
+      setActiveCall 
+    }}>
       {children}
+      {/* Incoming Call Alert */}
+      {incomingCall && !activeCall && (
+        <div className="fixed bottom-4 right-4 bg-gray-800 p-4 rounded-lg shadow-lg z-50 text-white">
+          <p className="mb-2">Incoming call from {incomingCall.callerName}</p>
+          <div className="flex gap-2">
+            <button
+              className="bg-green-500 hover:bg-green-600 px-4 py-2 rounded"
+              onClick={() => {
+                socket.emit("acceptCall", { 
+                  roomId: incomingCall.roomId,
+                  callerId: incomingCall.callerId 
+                });
+                setActiveCall({ roomId: incomingCall.roomId });
+                setIncomingCall(null);
+              }}
+            >
+              Accept
+            </button>
+            <button
+              className="bg-red-500 hover:bg-red-600 px-4 py-2 rounded"
+              onClick={() => {
+                socket.emit("rejectCall", { 
+                  callerId: incomingCall.callerId 
+                });
+                setIncomingCall(null);
+              }}
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      )}
     </socketContext.Provider>
   );
 };

@@ -30,10 +30,42 @@ export const initializeSocket = (server) => {
     io.emit("getOnlineUsers", Object.keys(users));
 
     // used to listen client side events emitted by server side
+    // Video call events
+    socket.on("initiateCall", ({ roomId, receiverId, callerName }) => {
+      const receiverSocketId = users[receiverId];
+      if (receiverSocketId) {
+        io.to(receiverSocketId).emit("incomingCall", {
+          roomId,
+          callerId: userId,
+          callerName
+        });
+      }
+    });
+
+    socket.on("acceptCall", ({ roomId, callerId }) => {
+      const callerSocketId = users[callerId];
+      if (callerSocketId) {
+        io.to(callerSocketId).emit("callAccepted", { roomId });
+      }
+    });
+
+    socket.on("rejectCall", ({ callerId }) => {
+      const callerSocketId = users[callerId];
+      if (callerSocketId) {
+        io.to(callerSocketId).emit("callRejected");
+      }
+    });
+
+    socket.on("endCall", ({ receiverId }) => {
+      const receiverSocketId = users[receiverId];
+      if (receiverSocketId) {
+        io.to(receiverSocketId).emit("callEnded");
+      }
+    });
+
     socket.on("disconnect", () => {
       console.log("A user disconnected:", socket.id);
       
-      // FIX: Safer way to find and delete user on disconnect
       const disconnectedUserId = Object.keys(users).find(
         (key) => users[key] === socket.id
       );
