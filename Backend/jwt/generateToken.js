@@ -8,7 +8,7 @@ const createTokenAndSaveCookie = (userId, res) => {
   res.cookie("jwt", token, {
     maxAge: 10 * 24 * 60 * 60 * 1000, // 10 days in milliseconds
     httpOnly: true, // Prevents XSS attacks
-    sameSite: "strict", // Prevents CSRF attacks
+    sameSite: "none", // Prevents CSRF attacks
     // FIX: Cookie will only be 'secure' (HTTPS only) in production
     secure: process.env.NODE_ENV === "production",
   });
