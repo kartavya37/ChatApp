@@ -1,3 +1,6 @@
+// This is our authentication manager. It remembers if we're logged in or not,
+// and shares that information with the rest of the app. Think of it as the bouncer
+// who checks if you're allowed in and gives you a wristband (token) to prove it.
 import React, { createContext, useContext, useState } from "react";
 
 export const AuthContext = createContext();

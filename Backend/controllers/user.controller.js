@@ -1,3 +1,6 @@
+// This is our user management center. It handles everything about users:
+// signing up, logging in, finding other users to chat with, and managing profiles.
+// Think of it as the HR department of our chat app.
 import User from "../models/user.model.js";
 import bcrypt from "bcryptjs";
 import createTokenAndSaveCookie from "../jwt/generateToken.js";

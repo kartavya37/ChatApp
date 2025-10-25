@@ -1,4 +1,6 @@
-// Backend/controllers/message.controller.js
+// This is our message handling center. It processes all chat-related actions like
+// sending messages, uploading images, and managing conversations. Think of it as
+// the post office that sorts, processes, and delivers all our chat messages.
 import cloudinary from '../config/cloudinary.config.js';
 import { getReceiverSocketId, io } from "../socket/socket.js";
 import Conversation from "../models/conversation.model.js";

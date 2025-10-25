@@ -1,3 +1,6 @@
+// This is our security checkpoint. It checks if users have a valid ticket (JWT token)
+// before letting them access protected parts of our app. It's like a bouncer checking
+// IDs at a club - no valid token, no entry.
 import jwt from "jsonwebtoken";
 import User from "../models/user.model.js";
 
