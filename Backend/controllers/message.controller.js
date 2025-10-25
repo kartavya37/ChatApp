@@ -4,23 +4,36 @@ import { getReceiverSocketId, io } from "../socket/socket.js";
 import Conversation from "../models/conversation.model.js";
 import Message from "../models/message.model.js";
 import multer from 'multer';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-// Helper function to upload buffer to Cloudinary
-const uploadToCloudinary = (fileBuffer, options = {}) => {
-    return new Promise((resolve, reject) => {
-        // --- Use 'auto' resource_type again ---
-        cloudinary.uploader.upload_stream(
-            { ...options, resource_type: 'auto' }, // Use 'auto'
-            (error, result) => {
-                if (error) {
-                    console.error("Cloudinary Stream Upload Error:", error);
-                    return reject(error);
-                }
-                resolve(result);
-            }
-        ).end(fileBuffer.buffer);
-        // ------------------------------------
-    });
+// Helper function to upload buffer to Cloudinary with improved error handling
+const uploadToCloudinary = async (file) => {
+    try {
+        if (!file || !file.buffer) {
+            throw new Error('No file provided');
+        }
+
+        // Convert buffer to base64
+        const b64 = Buffer.from(file.buffer).toString('base64');
+        const dataURI = `data:${file.mimetype};base64,${b64}`;
+        
+        // Upload to Cloudinary
+        const result = await cloudinary.uploader.upload(dataURI, {
+            folder: 'chatapp_uploads',
+            resource_type: 'auto',
+            allowed_formats: ['jpg', 'png', 'gif', 'jpeg', 'webp'],
+        });
+
+        if (!result || !result.secure_url) {
+            throw new Error('Upload failed: No URL returned');
+        }
+
+        return result;
+    } catch (error) {
+        console.error('Cloudinary Upload Error:', error);
+        throw error;
+    }
 };
 
  export const sendMessage = async (req, res) => {
@@ -52,20 +65,42 @@ const uploadToCloudinary = (fileBuffer, options = {}) => {
 
    if (file) {
      try {
-       console.log(`Uploading file: ${file.originalname}, MIME type: ${file.mimetype}`);
-       const uploadResult = await uploadToCloudinary(file, {
-            folder: 'chatapp_uploads',
-            public_id: file.originalname.substring(0, file.originalname.lastIndexOf('.')) || file.originalname,
-            overwrite: true
-        });
-       console.log("Cloudinary Upload Result:", uploadResult);
+       // Log file details for debugging
+       console.log('Processing file upload:', {
+         filename: file.originalname,
+         mimetype: file.mimetype,
+         size: file.size
+       });
+
+       // Validate file type
+       if (!file.mimetype.startsWith('image/')) {
+         throw new Error('Only image files are allowed');
+       }
+
+       // Validate file size (5MB limit)
+       const MAX_SIZE = 5 * 1024 * 1024; // 5MB
+       if (file.size > MAX_SIZE) {
+         throw new Error('File size must be less than 5MB');
+       }
+
+       const uploadResult = await uploadToCloudinary(file);
+       console.log('Cloudinary upload result:', uploadResult);
+
        messageData.fileUrl = uploadResult.secure_url;
        messageData.fileType = file.mimetype;
        messageData.originalName = file.originalname;
+
+       console.log('File uploaded successfully:', {
+         url: uploadResult.secure_url,
+         type: file.mimetype,
+         name: file.originalname
+       });
      } catch (uploadError) {
-       console.error("Cloudinary Upload Failed:", uploadError);
-       // Adjust error message if needed
-       return res.status(500).json({ error: "Failed to upload file to cloud" });
+       console.error('File Upload Error:', uploadError);
+       return res.status(500).json({
+         error: "Failed to upload file",
+         details: uploadError.message
+       });
      }
    }
 

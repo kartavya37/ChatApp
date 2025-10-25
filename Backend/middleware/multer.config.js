@@ -28,17 +28,24 @@ const imageFileFilter = (req, file, cb) => {
 */
 // ---------------------------------------------------
 
-// File filter: allow images only (reject PDFs and other types)
+// File filter: allow images only with better error handling
 const fileFilter = (req, file, cb) => {
   try {
-    // Accept files with MIME type starting with "image/"
-    if (file && file.mimetype && file.mimetype.startsWith("image/")) {
+    const allowedTypes = /jpeg|jpg|png|gif|webp/i;
+    
+    // Check both mimetype and file extension
+    const isValidMime = file.mimetype.startsWith("image/");
+    const isValidExt = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+    
+    if (isValidMime && isValidExt) {
       return cb(null, true);
     }
-    // Otherwise reject
-    return cb(new Error("Only image files are allowed (jpg, jpeg, png, gif, webp)."), false);
+    
+    // Provide more specific error message
+    return cb(new Error(`File type not allowed. Accepted formats: ${allowedTypes.source}`), false);
   } catch (err) {
-    return cb(new Error("Invalid file type"), false);
+    console.error('Multer file filter error:', err);
+    return cb(new Error("Error processing file"), false);
   }
 };
 

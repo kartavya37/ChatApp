@@ -11,7 +11,7 @@ const useSendMessage = () => {
   // Modify sendMessages to accept an optional file
   const sendMessages = async (message, file = null) => {
     if (!message && !file) {
-      console.log("Attempted to send empty message/file."); // Log if nothing to send
+      console.log("Attempted to send empty message/file.");
       return;
     }
     if (!selectedConversation) {
@@ -19,22 +19,39 @@ const useSendMessage = () => {
       return;
     }
 
-    console.log("Sending - Message:", message, "File:", file?.name); // Log what's being sent
-
     setLoading(true);
     try {
       const formData = new FormData();
-      if (message) formData.append("message", message);
-      if (file) formData.append("file", file); // Key is 'file'
+      
+      // Always append message, even if empty (backend handles this)
+      formData.append("message", message || "");
+      
+      if (file) {
+        // Ensure file is a proper File/Blob object
+        if (file instanceof File || file instanceof Blob) {
+          formData.append("file", file);
+          console.log("Appending file:", {
+            name: file.name,
+            type: file.type,
+            size: file.size
+          });
+        } else {
+          throw new Error("Invalid file object");
+        }
+      }
 
-      console.log("FormData content (cannot log file directly):", { message: formData.get("message"), fileExists: formData.has("file") }); // Log FormData keys
+      // Set proper headers for FormData
+      const config = {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      };
 
       const res = await api.post(
         `/message/send/${selectedConversation._id}`,
-        formData
+        formData,
+        config
       );
-
-      console.log("Send response data:", res.data); // Log the response
 
       if (res.data) {
         setMessage([...messages, res.data]);
@@ -44,8 +61,17 @@ const useSendMessage = () => {
 
     } catch (error) {
       console.error("Error in send messages:", error);
-      const errorMsg = error.response?.data?.error || error.message || "Failed to send message";
-      toast.error(errorMsg); // Show user-friendly error
+      // More specific error messages
+      let errorMsg = "Failed to send message";
+      if (error.response?.status === 413) {
+        errorMsg = "File is too large";
+      } else if (error.response?.data?.error) {
+        errorMsg = error.response.data.error;
+      } else if (error.message) {
+        errorMsg = error.message;
+      }
+      toast.error(errorMsg);
+      throw error; // Propagate error to component
     } finally {
       setLoading(false);
     }

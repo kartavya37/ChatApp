@@ -5,12 +5,15 @@ const createTokenAndSaveCookie = (userId, res) => {
     expiresIn: "10d",
   });
 
+  const isProduction = process.env.NODE_ENV === "production";
+
   res.cookie("jwt", token, {
-    maxAge: 10 * 24 * 60 * 60 * 1000, // 10 days in milliseconds
+    maxAge: 10 * 24 * 60 * 60 * 1000, // 10 days
     httpOnly: true, // Prevents XSS attacks
-    sameSite: "none", // Prevents CSRF attacks
-    // FIX: Cookie will only be 'secure' (HTTPS only) in production
-    secure: process.env.NODE_ENV === "production",
+    // Use 'lax' for development (HTTP) or production if frontend/backend are same-site.
+    // Use 'none' ONLY for cross-site production (HTTPS) scenarios.
+    sameSite: isProduction ? "none" : "lax",
+    secure: isProduction, // Secure flag only in production (HTTPS)
   });
 };
 export default createTokenAndSaveCookie;

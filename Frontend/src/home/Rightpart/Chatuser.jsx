@@ -1,43 +1,49 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import useConversation from "../../zustand/useConversation.js";
 import { useSocketContext } from "../../context/SocketContext.jsx";
 import { useAuth } from "../../context/AuthProvider.jsx";
 import { CiMenuFries } from "react-icons/ci";
-import profile from "../../../public/user.jpg";
+import { FaVideo, FaVideoSlash } from "react-icons/fa"; // Video icons
 import VideoCall from "../../components/VideoCall.jsx";
-import { useEffect } from "react";
+// import profile from "/user.jpg"; // Use generated initials or actual profile pics later
+
+// Simple avatar generator (reuse from User.jsx or create a utility)
+const getInitials = (name = "") => {
+    const names = name.split(' ');
+    if (names.length === 1 && names[0].length > 0) return names[0][0].toUpperCase();
+    if (names.length > 1) return (names[0][0] + names[names.length - 1][0]).toUpperCase();
+    return '?';
+};
+
 
 function Chatuser() {
   const { selectedConversation } = useConversation();
   const { socket, onlineUsers, activeCall, setActiveCall } = useSocketContext();
   const [authUser] = useAuth();
   const [showVideoCall, setShowVideoCall] = useState(false);
-  
-  // Create a consistent room ID by sorting user IDs
-  const participants = [authUser?.user?._id, selectedConversation?._id].sort();
-  const roomID = participants.join('_'); // This ensures same room ID for both users
-  
+
+  // Defensive check for selectedConversation
+  if (!selectedConversation) return null; // Or return a loading/placeholder state
+
+  // Ensure participants array always has valid IDs or handles nulls gracefully
+  const participants = [authUser?.user?._id, selectedConversation?._id].filter(Boolean).sort();
+  const roomID = participants.length === 2 ? participants.join('_') : `group_${selectedConversation?._id}`; // Handle potential undefined IDs
+
   const userName = authUser?.user?.fullname || "User";
   const userID = authUser?.user?._id;
+  const isUserOnline = onlineUsers.includes(selectedConversation._id);
 
-  // Log room creation details
   useEffect(() => {
     if (showVideoCall) {
-      console.log('Video call setup:', {
-        roomID,
-        userID,
-        userName,
-        selectedUser: selectedConversation?.fullname
-      });
+      console.log('Video call setup:', { roomID, userID, userName, selectedUser: selectedConversation?.fullname });
     }
   }, [showVideoCall, roomID, userID, userName, selectedConversation]);
 
-  const initiateCall = () => {
-    if (!selectedConversation || !socket) return;
-    
-    // Use the consistent roomID we created above
+   const initiateCall = () => {
+    if (!selectedConversation || !socket || !isUserOnline) return; // Ensure user is online
+
     socket.emit("initiateCall", {
-      roomId: roomID, // Use the consistent roomID
+      roomId: roomID,
       receiverId: selectedConversation._id,
       callerName: userName
     });
@@ -45,52 +51,59 @@ function Chatuser() {
     setShowVideoCall(true);
   };
 
-  const getOnlineUsersStatus = (userId) => {
-    return onlineUsers.includes(userId) ? "Online" : "Offline";
-  };
+  const handleCloseVideoCall = () => {
+    setShowVideoCall(false);
+    setActiveCall(null);
+    if (socket && selectedConversation?._id) {
+       socket.emit("endCall", { receiverId: selectedConversation._id });
+    }
+   };
 
   return (
-    <div className="relative flex items-center h-[8%] justify-center gap-4 bg-slate-800 hover:bg-slate-700 duration-300 rounded-md">
+    // Header styling
+    <div className="flex items-center justify-between h-16 px-4 bg-surface shadow-md border-b border-border-color">
+      {/* Hamburger menu for mobile */}
       <label
         htmlFor="my-drawer-2"
-        className="btn btn-ghost drawer-button lg:hidden absolute left-5"
+        className="btn btn-ghost btn-square drawer-button lg:hidden"
       >
-        <CiMenuFries className="text-white text-xl" />
+        <CiMenuFries className="text-text-primary text-xl" />
       </label>
-      <div className="flex space-x-3 items-center justify-center h-[8vh] bg-gray-800 hover:bg-gray-700 duration-300">
-        <div className="avatar online">
-          <div className="w-16 rounded-full">
-            <img src={profile} />
+
+      {/* User Info */}
+      <div className="flex items-center gap-3 flex-1 min-w-0">
+        <div className={`avatar ${isUserOnline ? "online" : "offline"} placeholder relative`}>
+          <div className="w-11 h-11 rounded-full bg-surface text-text-primary flex items-center justify-center ring-1 ring-border-color">
+            <span className="text-lg font-semibold">{getInitials(selectedConversation.fullname)}</span>
           </div>
         </div>
-        <div>
-          <h1 className="text-xl">{selectedConversation.fullname}</h1>
-          <span className="text-sm">
-            {getOnlineUsersStatus(selectedConversation._id)}
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold text-text-primary truncate">
+            {selectedConversation.fullname}
+          </h1>
+          <span className="text-xs text-text-secondary">
+            {isUserOnline ? "Online" : "Offline"}
           </span>
         </div>
       </div>
+
+       {/* Video Call Button */}
       <button
-        className="btn btn-primary flex items-center gap-2"
+        className={`btn btn-ghost btn-square ${isUserOnline ? 'text-secondary hover:bg-secondary/10' : 'text-text-secondary cursor-not-allowed'}`}
         onClick={initiateCall}
-        disabled={!selectedConversation || !onlineUsers.includes(selectedConversation._id)}
+        disabled={!isUserOnline || !!activeCall} // Disable if offline or call active
+        title={isUserOnline ? "Start Video Call" : "User is offline"}
       >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
-          <path d="M4 4h10a2 2 0 0 1 2 2v3a2 2 0 0 0 2 2h3a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>
-          <path d="m18.375 7.472 4.333-3.472A.5.5 0 0 1 23 4.5v7a.5.5 0 0 1-.792.404l-4.333-3.472A.5.5 0 0 1 18.375 7.472z"/>
-        </svg>
-        {onlineUsers.includes(selectedConversation?._id) ? 'Video Call' : 'User Offline'}
+        {isUserOnline ? <FaVideo className="w-5 h-5" /> : <FaVideoSlash className="w-5 h-5" />}
       </button>
-      {(showVideoCall || activeCall) && selectedConversation && (
-        <VideoCall 
-          roomID={roomID} 
+
+      {/* Video Call Modal */}
+      {(showVideoCall || activeCall?.roomId === roomID) && selectedConversation && userID && (
+        <VideoCall
+          roomID={roomID}
           userName={userName}
           userID={userID}
-          onClose={() => {
-            setShowVideoCall(false);
-            setActiveCall(null);
-            socket?.emit("endCall", { receiverId: selectedConversation._id });
-          }}
+          onClose={handleCloseVideoCall} // Use the handler
         />
       )}
     </div>
